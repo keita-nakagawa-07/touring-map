@@ -1,0 +1,2456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="dashboard">
+  <meta name="design-style" content="kiln">
+  <title>2026年 全国ツーリング走破マップ — かみさんにばれてたツーリング日記</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&family=Shippori+Mincho:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* 1. Kiln palette & surface system */
+      --background: #f4f1ea;
+      --surface-container-low: #ebe6db;
+      --surface-container: #e3ddd0;
+      --surface-container-high: #d9d1c2;
+      --surface-card: #faf7f0;
+
+      /* Ink */
+      --on-surface: #1c1b18;
+      --on-surface-variant: #5e5a51;
+
+      /* Rules */
+      --outline: #1c1b18;
+      --outline-variant: #d2cbbd;
+
+      /* Accents */
+      --primary: #1c1b18;
+      --on-primary: #f4f1ea;
+      --primary-container: #ebe6db;
+      --on-primary-container: #1c1b18;
+      --secondary: #4a5d46;
+      --tertiary: #9e3b2b;
+      --error: #9e2a22;
+      --on-error: #f4f1ea;
+
+      /* Data series (also category markers) */
+      --data-1: #4a5d46;       /* lichen moss: 絶景・快走ルート */
+      --data-2: #9e3b2b;       /* cinnabar red: 極点 */
+      --data-3: #1c1b18;       /* sumi charcoal: デポ拠点 */
+      --data-4: #8a6f48;       /* bamboo ochre: 宿泊・温泉宿 */
+      --data-context: #c7bfb0;
+
+      /* Cartography tokens */
+      --map-ocean: #dce3e6;
+      --map-ocean-grid: #cbd4d8;
+      --map-land-other: #e7e2d7;
+      --map-land-jp: #fbf8f1;
+      --map-border-jp: #857e70;
+      --map-border-other: #c7bfb0;
+      --map-route-crf: #9e3b2b;
+      --map-route-gs: #4a5d46;
+      --map-route-ferry: #2f5d6b;
+      --map-route-sstr: #8a6f48;
+
+      /* Fonts */
+      --font-headline: 'Shippori Mincho', 'Noto Sans JP', serif;
+      --font-body: 'Noto Sans JP', 'Plus Jakarta Sans', sans-serif;
+      --font-label: 'Geist Mono', 'Noto Sans JP', monospace;
+
+      /* Shape */
+      --rounded: 0.125rem;
+      --rounded-lg: 0.125rem;
+      --rounded-full: 0.125rem;
+
+      /* Style effects */
+      --rule-sumi-left: 2px solid var(--outline);
+      --rule-sumi: 1px solid var(--outline);
+      --rule-linen: 1px solid var(--outline-variant);
+      --popup-shadow: 0 2px 8px rgba(28, 27, 24, 0.14);
+      --label-tracking: 0.14em;
+
+      /* Shared tokens */
+      --positive: #3f6340;
+      --warning: #9a6b25;
+      --focus: #1c1b18;
+
+      /* Dashboard type scale */
+      --display-size: clamp(1.75rem, 1.35rem + 1.35vw, 2.35rem);
+      --headline-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+      --subhead-size: clamp(1.02rem, 0.96rem + 0.25vw, 1.15rem);
+      --body-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+      --label-size: 0.75rem;
+
+      /* Spacing scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { position: static !important; }
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
+      max-width: 1320px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Masthead */
+    .masthead {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: var(--space-lg);
+      padding-bottom: var(--space-lg);
+      border-bottom: var(--rule-linen);
+    }
+    .masthead-copy {
+      max-width: 68ch;
+    }
+    .kicker {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      color: var(--secondary);
+      text-transform: uppercase;
+      letter-spacing: var(--label-tracking);
+      margin-bottom: var(--space-xs);
+    }
+    .display-title {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: var(--display-size);
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+      color: var(--on-surface);
+      margin: 0;
+    }
+    .subhead-moss {
+      font-family: var(--font-headline);
+      font-weight: 500;
+      font-size: var(--subhead-size);
+      color: var(--secondary);
+      margin: var(--space-sm) 0 0 0;
+      line-height: 1.45;
+    }
+    .masthead-meta {
+      margin-top: var(--space-sm);
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+    }
+    .seal-stamp {
+      border: 1px solid var(--tertiary);
+      color: var(--tertiary);
+      font-family: var(--font-label);
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      padding: 0.45rem 0.35rem;
+      writing-mode: vertical-rl;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* KPI Washi Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .washi-card {
+      background: var(--surface-container-low);
+      border-left: var(--rule-sumi-left);
+      border-radius: var(--rounded);
+      padding: var(--space-md) var(--space-lg);
+      transition: background-color var(--dur-short) var(--ease-out);
+    }
+    .washi-card-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      color: var(--on-surface-variant);
+      letter-spacing: 0.04em;
+      margin-bottom: var(--space-xs);
+    }
+    .washi-card-value {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: clamp(1.35rem, 1.15rem + 0.65vw, 1.75rem);
+      color: var(--on-surface);
+      font-variant-numeric: lining-nums tabular-nums;
+      line-height: 1.2;
+    }
+    .washi-card-note {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--secondary);
+      margin-top: var(--space-xs);
+    }
+
+    /* Filter Control Bar */
+    .filter-panel {
+      background: var(--surface-container-low);
+      border-top: var(--rule-sumi);
+      border-bottom: var(--rule-linen);
+      padding: var(--space-md) var(--space-lg);
+      display: grid;
+      gap: var(--space-md);
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: var(--space-md);
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .control-group.grow {
+      flex: 1 1 200px;
+    }
+    .control-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      color: var(--on-surface-variant);
+      letter-spacing: 0.03em;
+    }
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: 0 var(--space-md);
+      background: var(--surface-card);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      color: var(--on-surface);
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+    }
+    .filter-chip:hover {
+      background: var(--surface-container);
+    }
+    .filter-chip[aria-pressed="true"] {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+    .cat-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--surface-card);
+    }
+    .dot-extreme { background-color: var(--data-2); }
+    .dot-depot { background-color: var(--data-3); }
+    .dot-scenic { background-color: var(--data-1); }
+    .dot-lodging { background-color: var(--data-4); }
+
+    .select-field, .input-field {
+      min-height: 44px;
+      padding: 0.5rem 0.75rem;
+      background: var(--surface-card);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      color: var(--on-surface);
+      font-size: 0.875rem;
+      width: 100%;
+    }
+    .select-field {
+      padding-right: 2rem;
+    }
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: 0 var(--space-md);
+      background: var(--surface-card);
+      border: 1px solid var(--outline);
+      border-radius: var(--rounded);
+      color: var(--on-surface);
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+    }
+    .action-btn:hover {
+      background: var(--surface-container-high);
+    }
+    .action-btn.primary {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    .action-btn.primary:hover {
+      background: var(--secondary);
+      border-color: var(--secondary);
+    }
+    .action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: 0 var(--space-sm);
+      font-size: 0.875rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--secondary);
+      cursor: pointer;
+    }
+
+    /* Main Interactive Map + Inspector Workspace */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .map-shell {
+      position: relative;
+      background: var(--surface-container-low);
+      border: var(--rule-linen);
+      border-radius: var(--rounded);
+      overflow: hidden;
+    }
+    .map-header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      background: var(--surface-container-low);
+      border-bottom: var(--rule-linen);
+      flex-wrap: wrap;
+    }
+    .map-status-text {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+    #touring-map {
+      width: 100%;
+      height: 600px;
+      min-height: 520px;
+      background-color: var(--map-ocean);
+      background-image:
+        linear-gradient(var(--map-ocean-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--map-ocean-grid) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .leaflet-container {
+      background-color: var(--map-ocean);
+      font-family: var(--font-body);
+    }
+    .leaflet-popup-content-wrapper {
+      background: var(--surface-card);
+      color: var(--on-surface);
+      border-radius: var(--rounded);
+      border-left: var(--rule-sumi-left);
+      box-shadow: var(--popup-shadow);
+    }
+    .leaflet-popup-tip {
+      background: var(--surface-card);
+    }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+      padding: var(--space-sm) var(--space-md);
+      background: var(--surface-container-low);
+      border-top: var(--rule-linen);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-line {
+      width: 18px;
+      height: 0;
+      border-top: 2px solid var(--map-route-crf);
+    }
+    .legend-line.gs { border-top-color: var(--map-route-gs); }
+    .legend-line.ferry { border-top: 2px dashed var(--map-route-ferry); }
+
+    /* Inspector + Directory Column */
+    .inspector-col {
+      display: grid;
+      gap: var(--space-md);
+    }
+    .inspector-card {
+      background: var(--surface-card);
+      border-left: var(--rule-sumi-left);
+      border-top: var(--rule-linen);
+      border-right: var(--rule-linen);
+      border-bottom: var(--rule-linen);
+      border-radius: var(--rounded);
+      padding: var(--space-lg);
+      display: grid;
+      gap: var(--space-md);
+    }
+    .inspector-top-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+    }
+    .mono-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0.2rem 0.5rem;
+      border-radius: var(--rounded);
+      border: 1px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface);
+    }
+    .mono-tag.extreme { border-color: var(--data-2); color: var(--data-2); }
+    .mono-tag.depot { border-color: var(--data-3); color: var(--data-3); }
+    .mono-tag.scenic { border-color: var(--data-1); color: var(--data-1); }
+    .mono-tag.lodging { border-color: var(--data-4); color: var(--data-4); }
+
+    .inspector-title {
+      font-family: var(--font-headline);
+      font-size: var(--headline-size);
+      font-weight: 600;
+      line-height: 1.25;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .inspector-subtitle {
+      font-size: 0.875rem;
+      color: var(--secondary);
+      font-weight: 500;
+      margin: 0;
+    }
+    .inspector-facts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-sm);
+      padding: var(--space-sm) 0;
+      border-top: var(--rule-linen);
+      border-bottom: var(--rule-linen);
+    }
+    .fact-item-label {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      color: var(--on-surface-variant);
+    }
+    .fact-item-value {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--on-surface);
+    }
+    .inspector-episode {
+      margin: 0;
+      font-size: 0.9375rem;
+      line-height: 1.7;
+      color: var(--on-surface);
+    }
+    .inspector-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+      padding-top: var(--space-xs);
+    }
+
+    /* Spot List Panel */
+    .directory-panel {
+      background: var(--surface-container-low);
+      border: var(--rule-linen);
+      border-radius: var(--rounded);
+      overflow: hidden;
+    }
+    .directory-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: var(--space-sm) var(--space-md);
+      border-bottom: var(--rule-sumi);
+      background: var(--surface-container);
+    }
+    .directory-title {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: 1rem;
+      margin: 0;
+    }
+    .directory-list {
+      max-height: 310px;
+      overflow-y: auto;
+      display: grid;
+    }
+    .spot-row-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-bottom: var(--rule-linen);
+      padding: 0.65rem var(--space-md);
+      display: grid;
+      grid-template-columns: 12px minmax(0, 1fr) auto;
+      gap: var(--space-sm);
+      align-items: center;
+      cursor: pointer;
+      min-height: 44px;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .spot-row-btn:hover {
+      background: var(--surface-container);
+    }
+    .spot-row-btn[aria-selected="true"] {
+      background: var(--surface-container-high);
+      box-shadow: inset 3px 0 0 var(--tertiary);
+    }
+    .spot-row-name {
+      font-weight: 600;
+      font-size: 0.875rem;
+      color: var(--on-surface);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .spot-row-sub {
+      font-size: 0.75rem;
+      color: var(--on-surface-variant);
+    }
+    .spot-row-date {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      color: var(--secondary);
+      white-space: nowrap;
+    }
+
+    /* Lower Analytical Section */
+    .analysis-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: var(--space-lg);
+      padding-top: var(--space-md);
+      border-top: var(--rule-linen);
+    }
+    .section-block {
+      display: grid;
+      gap: var(--space-md);
+      align-content: start;
+    }
+    .section-heading {
+      font-family: var(--font-headline);
+      font-size: var(--headline-size);
+      font-weight: 600;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .section-desc {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+    }
+    .chart-box {
+      background: var(--surface-card);
+      border-left: var(--rule-sumi-left);
+      border-top: var(--rule-linen);
+      border-right: var(--rule-linen);
+      border-bottom: var(--rule-linen);
+      padding: var(--space-md);
+      min-height: 310px;
+      height: 320px;
+      position: relative;
+    }
+
+    /* Kiln Table */
+    .table-wrap {
+      background: var(--surface-card);
+      border: var(--rule-linen);
+      overflow-x: auto;
+    }
+    .kiln-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    .kiln-table th {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      font-weight: 500;
+      text-align: left;
+      color: var(--on-surface-variant);
+      padding: 0.65rem 0.75rem;
+      border-top: var(--rule-sumi);
+      border-bottom: var(--rule-sumi);
+      background: var(--surface-container-low);
+      white-space: nowrap;
+    }
+    .kiln-table td {
+      padding: 0.6rem 0.75rem;
+      border-bottom: var(--rule-linen);
+      color: var(--on-surface);
+      vertical-align: top;
+    }
+    .kiln-table tbody tr {
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .kiln-table tbody tr:hover {
+      background: var(--surface-container-low);
+    }
+    .mono-num {
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Footer */
+    .source-footer {
+      border-top: var(--rule-linen);
+      padding-top: var(--space-md);
+      padding-bottom: var(--space-lg);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+    }
+
+    .empty-state {
+      padding: var(--space-xl) var(--space-md);
+      text-align: center;
+      color: var(--on-surface-variant);
+      display: grid;
+      gap: var(--space-sm);
+      justify-items: center;
+    }
+
+    /* Responsive rules */
+    @media (max-width: 980px) {
+      .workspace-grid, .analysis-grid {
+        grid-template-columns: 1fr;
+      }
+      #touring-map {
+        height: 480px;
+        min-height: 440px;
+      }
+    }
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md);
+        gap: var(--space-md);
+      }
+      .masthead {
+        flex-direction: row;
+        gap: var(--space-sm);
+      }
+      .filter-panel {
+        padding: var(--space-md);
+      }
+      #touring-map {
+        height: 420px;
+        min-height: 400px;
+      }
+      .inspector-facts {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <!-- Masthead -->
+    <header class="masthead">
+      <div class="masthead-copy">
+        <div class="kicker">BOONRICH TOURING ARCHIVE // 2026</div>
+        <h1 class="display-title">2026年 全国ツーリング走破マップ</h1>
+        <p class="subhead-moss">『かみさんにばれてたツーリング日記』— 本土16極達成、バイク置き去り分散型旅、道東紅葉2,000kmの全軌跡</p>
+        <p class="masthead-meta">
+          2026年3月の山口・山陰から11月の東京帰還まで、CRF250L(s) と BMW R1300GS ASA の2台で巡った全国の極点・デポ拠点・絶景ルート・温泉宿を地図上から探索できます。
+        </p>
+      </div>
+      <div class="seal-stamp" aria-hidden="true">二〇二六・走破録</div>
+    </header>
+
+    <!-- Top-Line KPI Summary -->
+    <section class="kpi-grid" aria-label="2026年ツーリング主要指標">
+      <article class="washi-card">
+        <div class="washi-card-label">CRF250L(s) 分散型旅</div>
+        <div class="washi-card-value">約 4,000 km</div>
+        <div class="washi-card-note">3/20〜11/3・飛行機7往復／5フェリー</div>
+      </article>
+      <article class="washi-card">
+        <div class="washi-card-label">R1300GS ASA 長距離遠征</div>
+        <div class="washi-card-value">約 3,292 km</div>
+        <div class="washi-card-note">8月東北 1,292km ＋ 10月道東 約2,000km</div>
+      </article>
+      <article class="washi-card">
+        <div class="washi-card-label">本土極点マイルストーン</div>
+        <div class="washi-card-value">日本16極 達成</div>
+        <div class="washi-card-note">8月 魹ヶ崎・宮古登録で3年越し完遂</div>
+      </article>
+      <article class="washi-card">
+        <div class="washi-card-label">現在の表示スポット</div>
+        <div class="washi-card-value" id="kpi-visible-count">54 拠点</div>
+        <div class="washi-card-note" id="kpi-visible-note">全カテゴリー・全期間を表示中</div>
+      </article>
+    </section>
+
+    <!-- Filter Controls -->
+    <section class="filter-panel" aria-label="地図フィルターと検索">
+      <div class="filter-row">
+        <div class="control-group">
+          <span class="control-label">カテゴリー絞り込み</span>
+          <div class="chip-group" role="group" aria-label="カテゴリー">
+            <button type="button" class="filter-chip" data-cat="all" aria-pressed="true" onclick="setCategoryFilter('all')">
+              すべて
+            </button>
+            <button type="button" class="filter-chip" data-cat="extreme" aria-pressed="false" onclick="setCategoryFilter('extreme')">
+              <span class="cat-dot dot-extreme" aria-hidden="true"></span>極点
+            </button>
+            <button type="button" class="filter-chip" data-cat="depot" aria-pressed="false" onclick="setCategoryFilter('depot')">
+              <span class="cat-dot dot-depot" aria-hidden="true"></span>デポ拠点（空港・港・駐輪）
+            </button>
+            <button type="button" class="filter-chip" data-cat="scenic" aria-pressed="false" onclick="setCategoryFilter('scenic')">
+              <span class="cat-dot dot-scenic" aria-hidden="true"></span>絶景・快走ルート
+            </button>
+            <button type="button" class="filter-chip" data-cat="lodging" aria-pressed="false" onclick="setCategoryFilter('lodging')">
+              <span class="cat-dot dot-lodging" aria-hidden="true"></span>宿泊・温泉宿
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="control-group grow">
+          <label class="control-label" for="chapter-select">旅のチャプター（時期・エリア）</label>
+          <select id="chapter-select" class="select-field" onchange="setChapterFilter(this.value)">
+            <option value="all">全期間（2026年3月〜11月）</option>
+            <option value="01_sanin">01. 3月：山口・山陰〜萩石見デポ（3/19–22）</option>
+            <option value="02_kyushu">02. 4〜5月：九州縦断・神崎鼻・佐多岬（4/25–5/31）</option>
+            <option value="03_sstr">03. 5月：SSTR2026 千里浜</option>
+            <option value="04_shikoku">04. 6月：大分〜鶴御崎・四国横断（6/6–7）</option>
+            <option value="05_kii">05. 7〜8月：南海フェリー・潮岬・関空デポ〜熊野</option>
+            <option value="06_tohoku">06. 8月：東北・魹ヶ崎 日本16極達成（3日間）</option>
+            <option value="07_hokkaido">07. 10月：道東紅葉ツーリング（10/10–17）</option>
+            <option value="08_return">08. 11月：CRF東京帰還・伊勢湾〜遠山郷（11/1–3）</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="bike-select">愛車</label>
+          <select id="bike-select" class="select-field" onchange="setBikeFilter(this.value)">
+            <option value="all">すべての愛車</option>
+            <option value="CRF250L(s)">CRF250L(s)</option>
+            <option value="BMW R1300GS ASA">BMW R1300GS ASA</option>
+          </select>
+        </div>
+
+        <div class="control-group grow">
+          <label class="control-label" for="search-input">スポット・キーワード検索</label>
+          <input id="search-input" type="search" class="input-field" placeholder="例：エサヌカ、フェリー、うなぎ、温泉…" oninput="setSearchQuery(this.value)">
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">ルート表示</span>
+          <label class="toggle-label">
+            <input type="checkbox" id="route-toggle" checked onchange="toggleRoutes(this.checked)">
+            <span>軌跡・航路ライン</span>
+          </label>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">表示操作</span>
+          <div style="display:flex; gap: var(--space-sm);">
+            <button type="button" class="action-btn" onclick="fitVisibleBounds()">全体表示</button>
+            <button type="button" class="action-btn" onclick="resetAllFilters()">リセット</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Map + Detail Inspector Split -->
+    <main class="workspace-grid">
+      <!-- Map Panel -->
+      <section class="map-shell" aria-label="2026年ツーリング日本地図">
+        <div class="map-header-bar">
+          <span class="map-status-text" id="map-status-label">VECTOR ATLAS // NATURAL EARTH 50M</span>
+          <span class="map-status-text">ピンをクリックすると右側に詳細エピソードを表示</span>
+        </div>
+        <div id="touring-map" role="application" aria-label="日本全国ツーリングスポットマップ"></div>
+        <div class="map-legend">
+          <span class="legend-item"><span class="cat-dot dot-extreme"></span>極点</span>
+          <span class="legend-item"><span class="cat-dot dot-depot"></span>デポ拠点（空港・港・駐輪）</span>
+          <span class="legend-item"><span class="cat-dot dot-scenic"></span>絶景・快走ルート</span>
+          <span class="legend-item"><span class="cat-dot dot-lodging"></span>宿泊・温泉宿</span>
+          <span class="legend-item"><span class="legend-line"></span>CRF250L(s) 陸路</span>
+          <span class="legend-item"><span class="legend-line gs"></span>R1300GS 陸路</span>
+          <span class="legend-item"><span class="legend-line ferry"></span>フェリー航路</span>
+        </div>
+      </section>
+
+      <!-- Detail Inspector + Filtered List -->
+      <aside class="inspector-col" aria-label="スポット詳細と一覧">
+        <article class="inspector-card" id="spot-inspector">
+          <!-- Populated dynamically by JS -->
+        </article>
+
+        <section class="directory-panel" aria-label="絞り込みスポット一覧">
+          <div class="directory-header">
+            <h2 class="directory-title">走破ポイント一覧</h2>
+            <span class="map-status-text" id="directory-count">0件</span>
+          </div>
+          <div class="directory-list" id="directory-list">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Lower Analytical Section: Distance Breakdown & Depot/Ferry Data -->
+    <section class="analysis-grid" aria-label="2026年ツーリング統計とデポ実績">
+      <div class="section-block">
+        <div>
+          <div class="kicker">TRIP LOG &amp; DISTANCE</div>
+          <h2 class="section-heading">2026年 主要遠征・チャプター別ログ</h2>
+          <p class="section-desc">ブログ記録から抽出した主要ツーリングの日程・愛車・走行距離の比較。バーや行をクリックすると地図をその旅へ絞り込めます。</p>
+        </div>
+        <div class="chart-box">
+          <canvas id="chapter-chart" aria-label="2026年ツーリング走行距離チャート"></canvas>
+        </div>
+        <div class="table-wrap">
+          <table class="kiln-table">
+            <thead>
+              <tr>
+                <th>時期・旅名</th>
+                <th>愛車</th>
+                <th>日数</th>
+                <th>距離・備考</th>
+              </tr>
+            </thead>
+            <tbody id="chapter-table-body">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <div>
+          <div class="kicker">DEPOTS &amp; FERRIES</div>
+          <h2 class="section-heading">分散型ツーリング デポ拠点＆乗船フェリー実績</h2>
+          <p class="section-desc">2026年にバイクを保管した地方空港・駅前駐輪場（概算総コスト約45万円の旅を支えた拠点）と、利用した6航路の記録。行クリックで地図上の拠点へ移動します。</p>
+        </div>
+        <div class="table-wrap">
+          <table class="kiln-table">
+            <thead>
+              <tr>
+                <th>地域・拠点</th>
+                <th>最寄り・分類</th>
+                <th>駐車方法</th>
+                <th>費用・備考</th>
+              </tr>
+            </thead>
+            <tbody id="depot-table-body">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+        <div class="washi-card">
+          <div class="washi-card-label">2026年 乗船フェリー航路まとめ（全6航路）</div>
+          <div style="font-size:0.875rem; line-height:1.7; color:var(--on-surface);">
+            <strong>九州・四国・本州：</strong>口之津港–鬼池港（島鉄）／ 牛深港–蔵之元港（三和）／ 佐賀関港–八幡浜港（国道九四）／ 徳島港–和歌山港（南海）／ 鳥羽港–伊良湖（伊勢湾）<br>
+            <strong>北海道：</strong>大洗–苫小牧（商船三井さんふらわあ・夕方便コンフォート／10月往復）
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="source-footer">
+      <span>出典：ブログ『かみさんにばれてたツーリング日記』（boonrich・2026年8月〜11月記事および「2026バイク置き去り・分散型ツーリング」「地方の駐車場まとめ 2026年度版」より構成）</span>
+      <span>地図境界データ：Natural Earth（パブリックドメイン）</span>
+    </footer>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. GROUNDED 2026 TOURING DATASET (all strings in backtick literals)
+       ========================================================================= */
+    const CATEGORY_META = {
+      extreme: { label: `極点`, cssVar: `--data-2`, tagClass: `extreme` },
+      depot: { label: `デポ拠点`, cssVar: `--data-3`, tagClass: `depot` },
+      scenic: { label: `絶景・快走ルート`, cssVar: `--data-1`, tagClass: `scenic` },
+      lodging: { label: `宿泊・温泉宿`, cssVar: `--data-4`, tagClass: `lodging` }
+    };
+
+    const SPOTS = [
+      // --- 01. 3月 山口・山陰 ---
+      {
+        id: `sp-yamaguchi-west`,
+        name: `山口・本州最西端方面（山陰ルート）`,
+        pref: `山口県`,
+        lat: 34.108,
+        lng: 130.862,
+        category: `extreme`,
+        chapter: `01_sanin`,
+        chapterLabel: `3月 山口・山陰`,
+        date: `2026/03/19–22`,
+        bike: `CRF250L(s)`,
+        highlight: `分散型ツーリング開幕・フェリー泊含む4日間`,
+        episode: `3/20前後に東京を旅立ったCRF250L(s)による「2026バイク置き去り・分散型ツーリング（AI命名）」の記念すべき第1レグ。フェリー泊を挟みつつ山口・本州最西端方面と山陰を走り、萩・石見空港へ愛車を預けて空路で東京へ帰還した。`
+      },
+      {
+        id: `sp-hagi-iwami`,
+        name: `萩・石見空港駐車場`,
+        pref: `島根県益田市`,
+        lat: 34.676,
+        lng: 131.790,
+        category: `depot`,
+        chapter: `01_sanin`,
+        chapterLabel: `3月 山口・山陰`,
+        date: `2026/03/22・04/25`,
+        bike: `CRF250L(s)`,
+        highlight: `青空駐車／無料（空港管理事務所へ確認）`,
+        episode: `2026年度版の地方デポ拠点リストNo.8。萩・石見空港の無料青空駐車場で、利用時は空港管理事務所でバイクを置く場所を聞いて駐車するスタイル。3/22にデポし、約1ヶ月後の4/25に空路で迎えに来て九州縦断へ向かった。`
+      },
+
+      // --- 02. 4〜5月 九州縦断 ---
+      {
+        id: `sp-kozaki`,
+        name: `神崎鼻（九州本土最西端）`,
+        pref: `長崎県佐世保市`,
+        lat: 33.213,
+        lng: 129.555,
+        category: `extreme`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/04/25–26`,
+        bike: `CRF250L(s)`,
+        highlight: `九州本土最西端・極点制覇ルート`,
+        episode: `4/25–26の第2レグ（萩石見→長崎・1泊2日）にて到達した九州本土最西端の極点。250ccのCRF250L(s)ならではの機動力で、山陰から西九州の海岸線をつないだ。`
+      },
+      {
+        id: `sp-nagasaki-ap`,
+        name: `長崎空港駐車場`,
+        pref: `長崎県大村市`,
+        lat: 32.917,
+        lng: 129.914,
+        category: `depot`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/04/26・05/02`,
+        bike: `CRF250L(s)`,
+        highlight: `屋根あり（台数限定）／400円/日（事務所精算）`,
+        episode: `地方デポ拠点リストNo.9。台数限定ながら屋根のある駐輪スペースが利用でき、精算は事務所で行う。4/26にバイクを預け、GWの5/2に再訪して鹿児島への南下を開始した。`
+      },
+      {
+        id: `sp-shimatetsu`,
+        name: `島鉄フェリー（口之津港–鬼池港）`,
+        pref: `長崎県南島原市〜熊本県天草市`,
+        lat: 32.578,
+        lng: 130.191,
+        category: `depot`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/05/02–04`,
+        bike: `CRF250L(s)`,
+        highlight: `島原半島から天草へ渡る海のルート`,
+        episode: `「フェリーマニアになってきた気がする」と語る2026年の乗船航路のひとつ。島原半島の口之津港から天草下島の鬼池港へ渡り、西九州を陸海連絡で縦断した。`
+      },
+      {
+        id: `sp-sanwa`,
+        name: `三和フェリー（牛深港–蔵之元港）`,
+        pref: `熊本県天草市〜鹿児島県長島町`,
+        lat: 32.168,
+        lng: 130.093,
+        category: `depot`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/05/02–04`,
+        bike: `CRF250L(s)`,
+        highlight: `天草南端から鹿児島・長島へ`,
+        episode: `天草最南端の牛深港から鹿児島県長島町の蔵之元港を結ぶ三和フェリーを利用。熊本・天草から薩摩半島側へスムーズに抜ける絶好のバイク旅ルート。`
+      },
+      {
+        id: `sp-sata`,
+        name: `佐多岬（九州本土最南端）`,
+        pref: `鹿児島県南大隅町`,
+        lat: 30.994,
+        lng: 130.660,
+        category: `extreme`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/05/02–04`,
+        bike: `CRF250L(s)`,
+        highlight: `九州本土最南端・2026極点巡りの南限`,
+        episode: `5/2–4の第3レグ（長崎→鹿児島・2泊3日）で到達した九州本土最南端の極点。2026年は3月から7月にかけて、本州最西端・最南端や九州・四国の極点を怒涛の勢いで巡った。`
+      },
+      {
+        id: `sp-kagoshima-ap`,
+        name: `鹿児島空港駐車場`,
+        pref: `鹿児島県霧島市`,
+        lat: 31.803,
+        lng: 130.719,
+        category: `depot`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/05/04・05/30`,
+        bike: `CRF250L(s)`,
+        highlight: `青空駐車／600〜720円/日（事務所精算）`,
+        episode: `地方デポ拠点リストNo.10。精算は空港事務所にて。5/4にCRFを預け、約4週間後の5/30に再び鹿児島へ飛び、大分方面への東進ルートへ乗り出した。`
+      },
+      {
+        id: `sp-oita-ap`,
+        name: `大分空港駐車場`,
+        pref: `大分県国東市`,
+        lat: 33.479,
+        lng: 131.737,
+        category: `depot`,
+        chapter: `02_kyushu`,
+        chapterLabel: `4〜5月 九州縦断`,
+        date: `2026/05/31・06/06`,
+        bike: `CRF250L(s)`,
+        highlight: `青空／250円/日（車ゲートを通らず事務所受付）`,
+        episode: `地方デポ拠点リストNo.11。車のゲートを通らずに二輪エリアへ駐車し、事務所で発券・精算する仕組みで1日250円と良心的。5/30–31の第4レグ終着点であり、翌週6/6の四国渡航の起点となった。`
+      },
+
+      // --- 03. 5月 SSTR2026 ---
+      {
+        id: `sp-chirihama`,
+        name: `千里浜なぎさドライブウェイ（SSTR2026）`,
+        pref: `石川県羽咋市`,
+        lat: 36.868,
+        lng: 136.762,
+        category: `scenic`,
+        chapter: `03_sstr`,
+        chapterLabel: `5月 SSTR2026`,
+        date: `2026/05`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `SSTR2026 ゴール地点（砂浜の快走路）`,
+        episode: `2026年5月、九州デポ中のCRFとは別に東京拠点で参加したSSTR2026のゴール地・千里浜。日の出とともに太平洋側を出発し、日本海に沈む夕陽を目指して砂浜のウィニングランを駆け抜ける毎年恒例の祭典。`
+      },
+
+      // --- 04. 6月 四国横断 ---
+      {
+        id: `sp-tsurumisaki`,
+        name: `鶴御崎（九州本土最東端）`,
+        pref: `大分県佐伯市`,
+        lat: 32.931,
+        lng: 132.083,
+        category: `extreme`,
+        chapter: `04_shikoku`,
+        chapterLabel: `6月 四国横断`,
+        date: `2026/06/06–07`,
+        bike: `CRF250L(s)`,
+        highlight: `九州本土最東端・四国渡海前の極点`,
+        episode: `6/6–7の第5レグ（大分→高松・1泊2日）にて訪れた九州本土最東端の極点。豊後水道を望む半島の先まで足を延ばしてから佐賀関港へ向かった。`
+      },
+      {
+        id: `sp-kyushi-ferry`,
+        name: `国道九四フェリー（佐賀関港–八幡浜港）`,
+        pref: `大分県大分市〜愛媛県八幡浜市`,
+        lat: 33.351,
+        lng: 132.145,
+        category: `depot`,
+        chapter: `04_shikoku`,
+        chapterLabel: `6月 四国横断`,
+        date: `2026/06/06–07`,
+        bike: `CRF250L(s)`,
+        highlight: `豊後水道70分で九州から四国へ`,
+        episode: `佐賀関港と愛媛・八幡浜港を結ぶ国道九四フェリーで四国へ上陸。九州の極点を終え、四国を横断して高松へと抜ける要衝となった航路。`
+      },
+      {
+        id: `sp-takamatsu-ap`,
+        name: `高松空港駐車場`,
+        pref: `香川県高松市`,
+        lat: 34.214,
+        lng: 134.016,
+        category: `depot`,
+        chapter: `04_shikoku`,
+        chapterLabel: `6月 四国横断`,
+        date: `2026/06/07・07/03`,
+        bike: `CRF250L(s)`,
+        highlight: `青空駐車／無料`,
+        episode: `地方デポ拠点リストNo.12。高松空港の無料青空駐車場。6/7にCRFを保管して一旦帰京し、約1ヶ月後の7/3に四国〜紀伊半島編のため再び降り立った。`
+      },
+
+      // --- 05. 7〜8月 紀伊半島・潮岬・関空デポ ---
+      {
+        id: `sp-nankai-ferry`,
+        name: `南海フェリー（徳島港–和歌山港）`,
+        pref: `徳島県徳島市〜和歌山県和歌山市`,
+        lat: 34.136,
+        lng: 134.866,
+        category: `depot`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/07/03–05`,
+        bike: `CRF250L(s)`,
+        highlight: `紀伊水道を越えて本州・和歌山へ`,
+        episode: `7/3–5の第6レグ（高松→関空・2泊3日）で利用した徳島港〜和歌山港の南海フェリー。四国を走り抜けたあと海を渡り、紀伊半島南部へと向かった。`
+      },
+      {
+        id: `sp-shionomisaki`,
+        name: `潮岬（本州最南端）`,
+        pref: `和歌山県串本町`,
+        lat: 33.437,
+        lng: 135.759,
+        category: `extreme`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/07/03–05`,
+        bike: `CRF250L(s)`,
+        highlight: `本州最南端の極点到達`,
+        episode: `紀伊半島の最先端に位置する本州最南端・潮岬。2026年3月〜7月の分散型ツーリングによって、九州・四国と本州最西端・最南端の極点を着実に塗りつぶした。`
+      },
+      {
+        id: `sp-shinge-depot`,
+        name: `Dパーキング新家駅前第1（関空デポ）`,
+        pref: `大阪府泉南市`,
+        lat: 34.375,
+        lng: 135.292,
+        category: `depot`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/07/05〜11/01`,
+        bike: `CRF250L(s)`,
+        highlight: `青空／月極 2,897円/月（新家駅徒歩1分・関空JR約30分）`,
+        episode: `地方デポ拠点リストNo.13。7/5に保管を開始し、8/22の熊野ツーリングを経て11/1の東京帰還まで約4ヶ月間CRFを支えた月極デポ。11/1に再開した際はサイドバッグ内の湿気でグローブにカビが生えていたものの、エンジンは一発始動（さすがホンダ）。`
+      },
+      {
+        id: `sp-kongosan`,
+        name: `金剛山付近`,
+        pref: `大阪府・奈良県境`,
+        lat: 34.419,
+        lng: 135.673,
+        category: `scenic`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/22`,
+        bike: `CRF250L(s)`,
+        highlight: `真夏の避暑・標高で涼しい山岳路`,
+        episode: `8/22、羽田からANA93便で関空着（C2は41℃の灼熱！）、新家駅デポから約1ヶ月ぶりにCRFを起動。廃止されたロープウェイ跡の周辺には登山客の車が多数。標高が上がると涼しく快適だった。`
+      },
+      {
+        id: `sp-yoshino-oto`,
+        name: `道の駅 吉野路大塔`,
+        pref: `奈良県五條市`,
+        lat: 34.185,
+        lng: 135.754,
+        category: `scenic`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/22`,
+        bike: `CRF250L(s)`,
+        highlight: `鰻定食 1,500円が絶品の休憩拠点`,
+        episode: `猛暑の紀伊山地南下中に立ち寄った道の駅。セミセルフ式の食堂でいただいた1,500円の鰻定食が驚くほど美味で満腹に。暑い中、長めの休憩を取って次へ向かった。`
+      },
+      {
+        id: `sp-tanize`,
+        name: `谷瀬の吊り橋`,
+        pref: `奈良県十津川村`,
+        lat: 34.103,
+        lng: 135.764,
+        category: `scenic`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/22`,
+        bike: `CRF250L(s)`,
+        highlight: `大揺れの吊り橋・スリル満点の空中散歩`,
+        episode: `駐車料金200円を払って見学。「めっちゃ怖い、揺れる揺れる」と記すほど迫力満点。生活道路として造られた歴史を持ちつつ、今は恐怖感のある楽しい観光体験スポット。この後は電波の届かない峠を含むくねくね酷道（R426方面）を抜けて熊野市へ。`
+      },
+      {
+        id: `sp-onigajo`,
+        name: `鬼ヶ城（記事表記：鬼ヶ崎）`,
+        pref: `三重県熊野市`,
+        lat: 33.889,
+        lng: 136.115,
+        category: `scenic`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/22`,
+        bike: `CRF250L(s)`,
+        highlight: `16:30着・奇岩の海岸線を小一時間散策`,
+        episode: `酷道を越えて16時半ごろ熊野市に到達し、宿を通り過ぎてそのまま海岸の奇岩スポットへ。面白い景色が続き小一時間たっぷり歩きがいのあるおすすめ絶景。`
+      },
+      {
+        id: `sp-hotel-nami`,
+        name: `ホテルNAMI`,
+        pref: `三重県熊野市`,
+        lat: 33.883,
+        lng: 136.098,
+        category: `lodging`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/22`,
+        bike: `CRF250L(s)`,
+        highlight: `屋根付き駐輪可／大浴場＆赤いか・地酒`,
+        episode: `リーズナブルながら快適な客室と大浴場、さらにバイクを屋根の下に停められる安心の宿。素泊まり予約だったが館内レストランで赤いかの刺身や地酒を堪能し（6,000円超）、暮れゆく海を眺めながら最高の一夜を過ごした。`
+      },
+      {
+        id: `sp-nachi`,
+        name: `那智の滝・熊野那智大社`,
+        pref: `和歌山県那智勝浦町`,
+        lat: 33.675,
+        lng: 135.887,
+        category: `scenic`,
+        chapter: `05_kii`,
+        chapterLabel: `7〜8月 四国〜紀伊半島`,
+        date: `2026/08/23`,
+        bike: `CRF250L(s)`,
+        highlight: `三重の塔と那智の滝・八咫烏参拝`,
+        episode: `朝6時からすでに暑い熊野を発ち8時出発、1時間で到着。しっかり歩いて熊野那智大社を参拝し、三重の塔と滝が織りなす絶景と八咫烏を拝んだ。その後は道の駅でソフトクリームを補給し、14時に新家駅デポへ帰還して関空15:50便で帰宅。`
+      },
+
+      // --- 06. 8月 東北・日本16極達成 ---
+      {
+        id: `sp-nikko-museum`,
+        name: `日鉱記念館`,
+        pref: `茨城県日立市`,
+        lat: 36.623,
+        lng: 140.618,
+        category: `scenic`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（1日目 7:16）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `AM5時東京発・常磐道ツーリングプラン利用`,
+        episode: `お盆渋滞を避け早朝5時にBMW R1300GS ASAで東京を出発。常磐道「東北ワイド3日間（約5,800円）」を活用。早朝のため館内見学前だったが屋外展示を眺め、曇りで肌寒いほどの快適気温の中北上した。`
+      },
+      {
+        id: `sp-shioyazaki`,
+        name: `塩屋崎`,
+        pref: `福島県いわき市`,
+        lat: 36.995,
+        lng: 140.985,
+        category: `scenic`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（1日目 10:00）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `さんふらわあ航路の案内地・みだれ髪歌碑`,
+        episode: `大洗–苫小牧フェリーの船内放送で「現在、塩屋崎の東を航行中」と案内される馴染みの岬。美空ひばり『みだれ髪』の歌碑と銅像を見学して長めの休憩を取った。`
+      },
+      {
+        id: `sp-sokan-zan`,
+        name: `双観山（松島展望）`,
+        pref: `宮城県松島町`,
+        lat: 38.362,
+        lng: 141.059,
+        category: `scenic`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（1日目 13:00）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `天候回復・松島湾の多島美`,
+        episode: `福島原発付近を通過し南相馬SAで昼食後、天候が回復した松島の双観山へ。松島の美しい景色を見渡し、気になるおばんざい屋さんも発見。`
+      },
+      {
+        id: `sp-dairoku-ten`,
+        name: `大六天展望所`,
+        pref: `宮城県石巻市`,
+        lat: 38.455,
+        lng: 141.455,
+        category: `scenic`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（1日目 14:17）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `観光応援スポット・雲の中で視界ゼロ`,
+        episode: `晴れていれば絶景のスポットだが、到着時はあいにく濃い雲の中で視界ゼロ。証拠写真だけ撮影して早々に宿へ向かった。`
+      },
+      {
+        id: `sp-routeinn-ishinomaki`,
+        name: `ルートイン石巻中央`,
+        pref: `宮城県石巻市`,
+        lat: 38.436,
+        lng: 141.298,
+        category: `lodging`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（1日目 15:00過ぎ）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `7,800円（観光税別）／ほっともっと弁当＆ビール`,
+        episode: `1日目472kmを走り切り15時過ぎに到着。前日予約ながら快適に入浴後、近くのほっともっとでお弁当、ドラッグストアでビールを買い込んで部屋でゆっくり晩酌。「最高です」。`
+      },
+      {
+        id: `sp-yamada-oysta`,
+        name: `道の駅 やまだ おいすた`,
+        pref: `岩手県山田町`,
+        lat: 39.468,
+        lng: 141.950,
+        category: `scenic`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（2日目 午前）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `三陸道北上中の補給・ハイキング用おにぎり調達`,
+        episode: `7:30に石巻を出発し、無料の三陸道をひたすら北上。魹ヶ崎ハイキングの昼食用におにぎりなどを買い込んで最終目的地へ向かった。`
+      },
+      {
+        id: `sp-todogasaki`,
+        name: `魹ヶ崎（本州最東端）`,
+        pref: `岩手県宮古市`,
+        lat: 39.546,
+        lng: 142.073,
+        category: `extreme`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（2日目 11:30–14:00）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `片道3.7km徒歩2時間・本州最東端の碑到達！`,
+        episode: `バイク進入限界の港から片道3.7km・往復約2時間の山道ハイキング。Audibleの朗読を聴きながら熊対策しつつ約1時間で断崖絶壁の最東端の碑に到着！台風接近で荒れる海を眺めながら岩の上でお弁当を食べ、さんふらわあ通過時刻が書かれた灯台も見学した。`
+      },
+      {
+        id: `sp-miyako-oasis`,
+        name: `道の駅・みなとオアシスみやこ`,
+        pref: `岩手県宮古市`,
+        lat: 39.644,
+        lng: 141.964,
+        category: `extreme`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（2日目 14:00過ぎ）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `スポット登録完了・3年越し「日本16極」達成！`,
+        episode: `魹ヶ崎の港ではスポット登録ができなかったため約40分走って宮古の道の駅へ。ここで無事「本州最東端」を登録し、3年がかりの日本16極を完全制覇！`
+      },
+      {
+        id: `sp-routeinn-tome`,
+        name: `ホテルルートイン登米`,
+        pref: `宮城県登米市`,
+        lat: 38.685,
+        lng: 141.186,
+        category: `lodging`,
+        chapter: `06_tohoku`,
+        chapterLabel: `8月 東北・16極達成`,
+        date: `2026/08（2日目 18:00）`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `朝夕食付き 9,900円／トンカツ＆イカ刺し`,
+        episode: `2日目393kmを走り18時到着。周囲に飲食店が少ないため2食付きプランを選択し、トンカツやイカのお刺身、バイキングで16極達成の達成感を噛み締めた。翌朝は台風15号の風雨の中427kmを一気に帰宅（3日間計1,292km、GSオドメーター12,000km超）。`
+      },
+
+      // --- 07. 10月 道東紅葉ツーリング ---
+      {
+        id: `sp-oarai-ft`,
+        name: `大洗フェリーターミナル`,
+        pref: `茨城県大洗町`,
+        lat: 36.308,
+        lng: 140.575,
+        category: `depot`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/10・10/17`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `さんふらわあ夕方便・ビュッフェ2食付3,500円`,
+        episode: `10/10 14時半に自宅を発ち、ツーリング仲間のわらいぶくろさんと合流。連休初日の満員便・コンフォート船室で出航し、10/17 13:30に帰港。東京と行き来計240kmを含め8日間で約2,000kmを走破。`
+      },
+      {
+        id: `sp-tomakomai-ft`,
+        name: `苫小牧フェリーターミナル`,
+        pref: `北海道苫小牧市`,
+        lat: 42.633,
+        lng: 141.630,
+        category: `depot`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/11・10/16`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `道内約1,760kmの起点＆終点（東港GSで洗車）`,
+        episode: `10/11 14時に定刻下船し道東道で東進。最終日10/16は苫小牧東港のガソリンスタンドで1週間分の旅の汚れを軽く洗車してから16時半に乗船した。`
+      },
+      {
+        id: `sp-karikachi`,
+        name: `狩勝峠`,
+        pref: `北海道新得町・南富良野町境`,
+        lat: 43.133,
+        lng: 142.755,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/11`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `標高645m・日没間近の冷え込みと十勝平野`,
+        episode: `占冠PAで休憩後、R38で標高約645mの狩勝峠へ。平地と打って変わった寒さと迫る日没に追われつつ峠を下ると、夕暮れの雄大な十勝平野が広がった。`
+      },
+      {
+        id: `sp-tetora-tokachi`,
+        name: `ホテルテトラリゾート十勝川`,
+        pref: `北海道音更町`,
+        lat: 42.936,
+        lng: 143.304,
+        category: `lodging`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/11`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `屋根付き駐輪場あり・十勝川温泉（走行197km）`,
+        episode: `17:40到着。年季はあるが夕食は満足の内容。何より屋根付きの駐輪場があり、夜露や急な雨を気にせず愛車を休められたのがライダーとして嬉しいポイント。`
+      },
+      {
+        id: `sp-shirakaba`,
+        name: `十勝牧場の白樺並木`,
+        pref: `北海道音更町`,
+        lat: 42.987,
+        lng: 143.153,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `北海道らしい直線白樺並木で記念撮影`,
+        episode: `10/12朝8時に出発し最初に訪れた北海道を代表する絶景ロード。まっすぐ続く白樺並木の前で、わらいぶくろさんと並んで記念撮影。`
+      },
+      {
+        id: `sp-naitai`,
+        name: `ナイタイ高原牧場`,
+        pref: `北海道上士幌町`,
+        lat: 43.377,
+        lng: 143.100,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `見渡す限り真っ白な雲の中`,
+        episode: `道の駅ピア21しほろで一服後に上ったナイタイ高原だが、この日はすっぽり雲の中で視界ゼロ。「これも旅の運です」と割り切り北へ向かうと嘘のように晴れ間が広がった。`
+      },
+      {
+        id: `sp-taushubetsu`,
+        name: `糠平湖・タウシュベツ川橋梁`,
+        pref: `北海道上士幌町`,
+        lat: 43.416,
+        lng: 143.189,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `崩落進む旧国鉄士幌線コンクリートアーチ橋`,
+        episode: `R273を北上すると雲が晴れ、糠平湖畔や展望台からタウシュベツ川橋梁を望む。年々崩落が進み今にも崩れそうな姿に、「いつまで見られるかわからない橋なので見られてよかった」と記した。`
+      },
+      {
+        id: `sp-mikuni-pass`,
+        name: `三国峠`,
+        pref: `北海道上士幌町`,
+        lat: 43.588,
+        lng: 143.145,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `標高1,139m 北海道国道最高点・圧巻の紅葉`,
+        episode: `北海道の国道で最も高い峠。紅葉シーズンど真ん中のため臨時駐車場が出るほど人も車もいっぱいで、橋の上からの写真待ちがずらり。何度も通った中で一番の混雑ぶりだった。`
+      },
+      {
+        id: `sp-kurodake`,
+        name: `層雲峡・黒岳（7合目紅葉）`,
+        pref: `北海道上川町`,
+        lat: 43.711,
+        lng: 142.927,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `ロープウェイ＆リフト3,900円・錦秋の山肌`,
+        episode: `バイクを降りてロープウェイとリフトを乗り継ぎ7合目へ。色づいた山肌の見事な紅葉を満喫し、少しだけ登山口を歩いてから山麓駅カフェでパウンドケーキとラテを味わった。`
+      },
+      {
+        id: `sp-takinoue-keikoku`,
+        name: `たきのうえホテル渓谷`,
+        pref: `北海道滝上町`,
+        lat: 44.186,
+        lng: 143.076,
+        category: `lodging`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/12`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `滝上名産ハッカのロウリュサウナ（最低9.3℃）`,
+        episode: `16:40着（走行245km）。何といっても爽やかなハッカの香りに包まれるロウリュサウナが秀逸。サウナ内で地元の方と芝桜の地域交流の話で盛り上がり、夕食も多彩で美味だった。`
+      },
+      {
+        id: `sp-esanuka`,
+        name: `エサヌカ線`,
+        pref: `北海道猿払村`,
+        lat: 45.145,
+        lng: 142.390,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/13`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `雲ひとつない快晴・地平線までの直線道路を独占`,
+        episode: `網走へ直行すれば130km台のところ、わらいぶくろさんに走ってもらうため大きく宗谷側へ北上。夏と違い車もバイクも少なく、地平線へ続くまっすぐな道を独占し写真撮影を満喫した。`
+      },
+      {
+        id: `sp-monbetsu-claw`,
+        name: `紋別・カニの爪オブジェ`,
+        pref: `北海道紋別市`,
+        lat: 44.364,
+        lng: 143.357,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/13`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `オホーツク海沿岸南下・雄武ホタテコロッケの定番ルート`,
+        episode: `クッチャロ湖を経由しオホーツク海沿いを南下。雄武で昼食がわりにホタテコロッケをほおばり、紋別でお約束の巨大カニの爪オブジェ前で記念撮影した。`
+      },
+      {
+        id: `sp-notoromisaki`,
+        name: `能取岬（オホーツク海の夕陽）`,
+        pref: `北海道網走市`,
+        lat: 44.111,
+        lng: 144.245,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/13`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `458km走破のご褒美・日没ジャストの絶景夕陽`,
+        episode: `この日のもうひとつの目的「能取岬で夕陽を見る」。ちょうど日没時刻に到着し、オホーツク海に沈む見事な夕陽を目に焼き付けた。計画の3倍以上となる458kmを走った甲斐があった最高の瞬間。`
+      },
+      {
+        id: `sp-dormy-abashiri`,
+        name: `天然温泉 天都の湯 ドーミーイン網走`,
+        pref: `北海道網走市`,
+        lat: 44.022,
+        lng: 144.273,
+        category: `lodging`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/13`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `洗濯・温泉・網走居酒屋でホタテ牡蠣ホッケ`,
+        episode: `17時過ぎ着。すぐに洗濯（全乾燥機OK装備で1時間完了）と温泉を済ませ、近くの居酒屋へ繰り出してホタテ・牡蠣・ホッケと美味しい日本酒を堪能。翌朝は雨予報で10時半まで待機した。`
+      },
+      {
+        id: `sp-bihoro-pass`,
+        name: `美幌峠`,
+        pref: `北海道美幌町・弟子屈町境`,
+        lat: 43.643,
+        lng: 144.246,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/14`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `強風の中、眼下に広がる屈斜路湖の大パノラマ`,
+        episode: `雨上がりの10時半に網走を発ち、国道243号を上って美幌峠へ。強い風が吹きつけるも屈斜路湖を見下ろす雄大な景色に、初走行のわらいぶくろさんも満足した様子。`
+      },
+      {
+        id: `sp-uramashu`,
+        name: `裏摩周展望台`,
+        pref: `北海道清里町`,
+        lat: 43.621,
+        lng: 144.566,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/14`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `濃霧の第一展望台から大回り・霧の切れ間の摩周湖`,
+        episode: `第一展望台は「霧の摩周湖」そのもので視界ゼロ。ぐるっと大回りして裏摩周へ回ると、霧の切れ間から神秘的な湖面がちらりと姿を見せてくれた。清里のセイコーマートでカッパを脱いでおにぎり補給。`
+      },
+      {
+        id: `sp-road-to-sky`,
+        name: `天に続く道`,
+        pref: `北海道斜里町`,
+        lat: 43.912,
+        lng: 144.825,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/14`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `「天国に続く道じゃないですよ」のひと幕`,
+        episode: `何度も訪れている名道ながら毎回感動する直線風景。居合わせた観光客に「天国に続く道じゃないですよ。それだと死んじゃいますからね」と声をかけて笑いを誘った。`
+      },
+      {
+        id: `sp-kiraku-shibetsu`,
+        name: `温泉ホテル 喜楽来`,
+        pref: `北海道標津町`,
+        lat: 43.658,
+        lng: 145.128,
+        category: `lodging`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/14`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `旅一番のすべすべアルカリ泉・海鮮夕食`,
+        episode: `根北峠を越えて16時半着（走行245km）。砂利奥の土間ガレージ（GS2台のうち1台は玄関前駐車）に停め、この旅一番と感じる極上アルカリ泉とサウナで肌がすべすべに。海鮮中心の夕食も絶品。`
+      },
+      {
+        id: `sp-kaiyodai`,
+        name: `開陽台`,
+        pref: `北海道中標津町`,
+        lat: 43.646,
+        lng: 144.863,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `快晴の朝・道東の大パノラマ`,
+        episode: `10/15 8時に標津を出発し最初に登った開陽台。前日の霧が嘘のような快晴の下、広大な根釧台地の眺めを満喫した。`
+      },
+      {
+        id: `sp-tawadaira`,
+        name: `多和平`,
+        pref: `北海道標茶町`,
+        lat: 43.442,
+        lng: 144.664,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `360度地平線＆標茶産シロツメクサ蜂蜜購入`,
+        episode: `360度の地平線をぐるりと見渡せる快晴の多和平。お土産に購入した標茶産シロツメクサの蜂蜜は、外国産と一味違うどこか懐かしい優しい味わいだった。`
+      },
+      {
+        id: `sp-kottaro`,
+        name: `コッタロ湿原展望台`,
+        pref: `北海道標茶町`,
+        lat: 43.192,
+        lng: 144.415,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `約5kmのフラットダートをGSで快走`,
+        episode: `展望台へ続く約5kmのダート区間へ進入。固く締まった走りやすいフラットダートで、R1300GSの良さが光る区間。展望台から釧路湿原北側を一望した。`
+      },
+      {
+        id: `sp-hosooka-tsurui`,
+        name: `細岡展望台・鶴居村（タンチョウ群）`,
+        pref: `北海道釧路町・鶴居村`,
+        lat: 43.106,
+        lng: 144.471,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `秋色の釧路湿原＆デントコーン畑のタンチョウ`,
+        episode: `秋色に染まる細岡展望台を後にして鶴見台へ向かうも鶴は不在。向かいのカフェで塩ラーメンを食べた際、お店の方に教えてもらった先のデントコーン畑へ行くと、道の左右にたくさんのタンチョウが！地元の情報に感謝の一幕。`
+      },
+      {
+        id: `sp-akan-kotan`,
+        name: `阿寒湖アイヌコタン`,
+        pref: `北海道釧路市`,
+        lat: 43.433,
+        lng: 144.093,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `民芸品店散策と阿寒湖畔`,
+        episode: `鶴居村から北上して阿寒湖温泉へ。お約束のアイヌコタンで民芸品店をひやかし、阿寒湖を眺めてからR241を西へ（道の駅あしょろ銀河ホール21は休館日）。`
+      },
+      {
+        id: `sp-kuttari-lakeinn`,
+        name: `湯宿くったり温泉 レイクイン`,
+        pref: `北海道新得町`,
+        lat: 43.149,
+        lng: 142.898,
+        category: `lodging`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/15`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `コスパ良・サウナ露天＆夕食ステーキ（走行358km）`,
+        episode: `17:40到着。以前も宿泊したお気に入りの宿で、少し奥まった立地ながらコスパ抜群。サウナと露天風呂で疲れを癒やし、連日の海鮮から気分が変わる夕食のステーキに満足。`
+      },
+      {
+        id: `sp-fukuhara-sanso`,
+        name: `福原山荘（紅葉の名所）`,
+        pref: `北海道鹿追町`,
+        lat: 43.174,
+        lng: 142.990,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/16`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `赤・黄・緑と青空の絶景コントラスト`,
+        episode: `北海道最終日の朝8時過ぎに訪問。見事としか言いようのない紅葉と快晴の青空が織りなす絶景。ここで富良野方面へ向かうわらいぶくろさんと別れ、フェリーターミナル再集合とした。`
+      },
+      {
+        id: `sp-indian-nissho`,
+        name: `インデアンカレー＆日勝峠`,
+        pref: `北海道帯広市〜日高町`,
+        lat: 42.922,
+        lng: 143.170,
+        category: `scenic`,
+        chapter: `07_hokkaido`,
+        chapterLabel: `10月 道東紅葉`,
+        date: `2026/10/16`,
+        bike: `BMW R1300GS ASA`,
+        highlight: `十勝名物カレー後、気温7℃・冷雨の日勝峠`,
+        episode: `音更のハピオ木野（六花亭）で土産を購入し、帯広西側のインデアンで素朴で美味なカレーを味わう。その後雨が降り出しレインウェアを着用、気温7℃の冷雨の日勝峠を越え、二風谷ダムを経て苫小牧へ（走行258km）。`
+      },
+
+      // --- 08. 11月 CRF東京帰還 ---
+      {
+        id: `sp-isewan-ferry`,
+        name: `伊勢湾フェリー（鳥羽港–伊良湖港）`,
+        pref: `三重県鳥羽市〜愛知県田原市`,
+        lat: 34.534,
+        lng: 136.932,
+        category: `depot`,
+        chapter: `08_return`,
+        chapterLabel: `11月 CRF東京帰還`,
+        date: `2026/11/01`,
+        bike: `CRF250L(s)`,
+        highlight: `16:30便で紀伊半島から渥美半島へ`,
+        episode: `11/1朝羽田便が1時間遅延し10:30に新家駅デポを出発。針テラスも寄らず高速・国道を最短で走り15:30に鳥羽港へ滑り込み。小一時間の航海で夕暮れ真っ暗な伊良湖へ渡った。`
+      },
+      {
+        id: `sp-ryugu-yado`,
+        name: `おもてなし処 龍宮之宿`,
+        pref: `愛知県田原市（伊良湖）`,
+        lat: 34.589,
+        lng: 137.024,
+        category: `lodging`,
+        chapter: `08_return`,
+        chapterLabel: `11月 CRF東京帰還`,
+        date: `2026/11/01`,
+        bike: `CRF250L(s)`,
+        highlight: `1泊朝食9,600円＋伊良湖名物大アサリ夕食2,500円`,
+        episode: `伊良湖港すぐ近く、昭和感がありつつ綺麗に維持された宿。バイクは宿前の屋根なし駐車場に駐輪。伊良湖名物の大アサリ付き夕食を味わい、早朝移動の疲れで20時過ぎに就寝した。`
+      },
+      {
+        id: `sp-kanzanji`,
+        name: `舘山寺・うなぎ高橋屋（浜名湖）`,
+        pref: `静岡県浜松市`,
+        lat: 34.766,
+        lng: 137.614,
+        category: `scenic`,
+        chapter: `08_return`,
+        chapterLabel: `11月 CRF東京帰還`,
+        date: `2026/11/02`,
+        bike: `CRF250L(s)`,
+        highlight: `大観音・穴大師散策＆皮パリパリの鰻丼4,500円`,
+        episode: `渥美半島を駆け抜け11時に浜名湖の舘山寺へ。空海ゆかりの穴大師や白い大観音を巡ったところで雨になり、商店街の高橋屋で30分待ちの焼きたて鰻丼（4,500円）を堪能。店を出ると本降りとなりカッパで南信へ。`
+      },
+      {
+        id: `sp-taiyodo-kagura`,
+        name: `ゲストハウス太陽堂＆遠山郷 かぐらの湯`,
+        pref: `長野県飯田市（南信・遠山郷）`,
+        lat: 35.333,
+        lng: 137.934,
+        category: `lodging`,
+        chapter: `08_return`,
+        chapterLabel: `11月 CRF東京帰還`,
+        date: `2026/11/02`,
+        bike: `CRF250L(s)`,
+        highlight: `雨の3時間走破・半額券でかぐらの湯400円`,
+        episode: `本降りの雨の中、交通量の少ない南信の山道を3時間走り15時着。濡れた装備を干し、宿で貰った半額券で徒歩8分の「かぐらの湯」（400円・サウナ露天完備）を満喫。夜は飲みに来ていた地元の人と23時まで語り合い爆睡。`
+      },
+      {
+        id: `sp-shimoguri`,
+        name: `旧木沢小学校＆下栗の里`,
+        pref: `長野県飯田市（南信・遠山郷）`,
+        lat: 35.374,
+        lng: 137.971,
+        category: `scenic`,
+        chapter: `08_return`,
+        chapterLabel: `11月 CRF東京帰還`,
+        date: `2026/11/03`,
+        bike: `CRF250L(s)`,
+        highlight: `昭和7年木造校舎＆「日本のチロル」・鹿肉かのこ丼`,
+        episode: `快晴の最終日。昭和7年建築の木造廃校・旧木沢小学校で小学生時代を懐かしみ、「日本のチロル」下栗の里を展望台から一望。昼食に柔らかい鹿肉のかのこ丼と温かい蕎麦をいただき、中央道経由で16時過ぎ東京帰宅。3/20以来のCRF分散型旅が完結（11/2–3は自作iPhoneアプリ「ツーリングログ」でGPS記録）。`
+      }
+    ];
+
+    /* Sequential route trajectories (using verified spot coordinates + Tokyo hub) */
+    const TOKYO_HUB = [35.681, 139.767];
+    const ROUTE_PATHS = [
+      {
+        id: `crf-main`,
+        label: `CRF250L(s) 分散型陸路（3〜11月）`,
+        chapter: `all`,
+        bike: `CRF250L(s)`,
+        style: { colorVar: `--map-route-crf`, weight: 2.2, opacity: 0.75, dashArray: `` },
+        segments: [
+          [[34.676, 131.790], [34.108, 130.862]],
+          [[34.676, 131.790], [33.213, 129.555], [32.917, 129.914], [32.607, 130.190]],
+          [[32.548, 130.193], [32.193, 130.028]],
+          [[32.142, 130.158], [31.803, 130.719], [30.994, 130.660], [31.803, 130.719], [33.479, 131.737], [32.931, 132.083], [33.246, 131.872]],
+          [[33.457, 132.419], [34.214, 134.016], [34.058, 134.585]],
+          [[34.215, 135.148], [33.437, 135.759], [34.375, 135.292]],
+          [[34.375, 135.292], [34.419, 135.673], [34.185, 135.754], [34.103, 135.764], [33.889, 136.115], [33.675, 135.887], [34.375, 135.292]],
+          [[34.375, 135.292], [34.487, 136.846]],
+          [[34.581, 137.018], [34.766, 137.614], [35.333, 137.934], [35.374, 137.971], TOKYO_HUB]
+        ]
+      },
+      {
+        id: `ferry-lanes`,
+        label: `フェリー航路（6航路）`,
+        chapter: `all`,
+        bike: `all`,
+        style: { colorVar: `--map-route-ferry`, weight: 2.2, opacity: 0.85, dashArray: `5 5` },
+        segments: [
+          [[32.607, 130.190], [32.548, 130.193]],
+          [[32.193, 130.028], [32.142, 130.158]],
+          [[33.246, 131.872], [33.457, 132.419]],
+          [[34.058, 134.585], [34.215, 135.148]],
+          [[34.487, 136.846], [34.581, 137.018]],
+          [[36.308, 140.575], [38.2, 141.6], [42.633, 141.630]]
+        ]
+      },
+      {
+        id: `gs-tohoku`,
+        label: `R1300GS 8月東北16極達成ルート`,
+        chapter: `06_tohoku`,
+        bike: `BMW R1300GS ASA`,
+        style: { colorVar: `--map-route-gs`, weight: 2.4, opacity: 0.8, dashArray: `` },
+        segments: [
+          [TOKYO_HUB, [36.623, 140.618], [36.995, 140.985], [38.362, 141.059], [38.455, 141.455], [38.436, 141.298], [39.468, 141.950], [39.546, 142.073], [39.644, 141.964], [38.685, 141.186], TOKYO_HUB]
+        ]
+      },
+      {
+        id: `gs-hokkaido`,
+        label: `R1300GS 10月道東紅葉ルート`,
+        chapter: `07_hokkaido`,
+        bike: `BMW R1300GS ASA`,
+        style: { colorVar: `--map-route-gs`, weight: 2.4, opacity: 0.8, dashArray: `` },
+        segments: [
+          [TOKYO_HUB, [36.308, 140.575]],
+          [[42.633, 141.630], [43.133, 142.755], [42.936, 143.304], [42.987, 143.153], [43.377, 143.100], [43.416, 143.189], [43.588, 143.145], [43.711, 142.927], [44.186, 143.076], [45.145, 142.390], [44.364, 143.357], [44.111, 144.245], [44.022, 144.273], [43.643, 144.246], [43.621, 144.566], [43.912, 144.825], [43.658, 145.128], [43.646, 144.863], [43.442, 144.664], [43.192, 144.415], [43.106, 144.471], [43.433, 144.093], [43.149, 142.898], [43.174, 142.990], [42.922, 143.170], [42.633, 141.630]]
+        ]
+      },
+      {
+        id: `sstr-route`,
+        label: `SSTR2026 千里浜ルート`,
+        chapter: `03_sstr`,
+        bike: `BMW R1300GS ASA`,
+        style: { colorVar: `--map-route-sstr`, weight: 2.0, opacity: 0.7, dashArray: `3 5` },
+        segments: [
+          [TOKYO_HUB, [36.868, 136.762]]
+        ]
+      }
+    ];
+
+    const CHAPTER_SUMMARY = [
+      { id: `01_sanin`, name: `3月 山口・山陰（自宅→萩石見）`, bike: `CRF250L(s)`, days: `4日間（3泊）`, km: 650, kmLabel: `分散計約4,000kmの内`, note: `フェリー泊含む・萩石見デポ開始` },
+      { id: `02_kyushu`, name: `4〜5月 九州縦断（萩石見→大分）`, bike: `CRF250L(s)`, days: `7日間（4泊）`, km: 1450, kmLabel: `3レグ合算（概算）`, note: `神崎鼻・佐多岬・島鉄/三和フェリー` },
+      { id: `03_sstr`, name: `5月 SSTR2026（千里浜）`, bike: `BMW R1300GS ASA`, days: `イベント`, km: 480, kmLabel: `東京〜千里浜（参考）`, note: `砂浜のゴール地・千里浜` },
+      { id: `04_shikoku`, name: `6月 四国横断（大分→高松）`, bike: `CRF250L(s)`, days: `2日間（1泊）`, km: 400, kmLabel: `分散計約4,000kmの内`, note: `鶴御崎・国道九四フェリー` },
+      { id: `05_kii`, name: `7〜8月 四国〜紀伊半島・熊野`, bike: `CRF250L(s)`, days: `5日間（3泊）`, km: 950, kmLabel: `7月(3日)+8月熊野(2日)`, note: `南海フェリー・潮岬・新家駅デポ` },
+      { id: `06_tohoku`, name: `8月 東北・魹ヶ崎 16極達成`, bike: `BMW R1300GS ASA`, days: `3日間（2泊）`, km: 1292, kmLabel: `1,292 km（実測）`, note: `1日目472 / 2日目393 / 3日目427km` },
+      { id: `07_hokkaido`, name: `10月 道東紅葉ツーリング`, bike: `BMW R1300GS ASA`, days: `8日間（船中2泊）`, km: 2000, kmLabel: `約 2,000 km（道内1,760km）`, note: `さんふらわあ・わらいぶくろ氏同行` },
+      { id: `08_return`, name: `11月 CRF東京帰還（関空→東京）`, bike: `CRF250L(s)`, days: `3日間（2泊）`, km: 550, kmLabel: `分散計約4,000kmの内`, note: `伊勢湾フェリー・舘山寺・遠山郷` }
+    ];
+
+    const DEPOT_TABLE = [
+      { spotId: `sp-hagi-iwami`, region: `島根`, name: `萩・石見空港駐車場`, nearest: `萩・石見空港`, method: `青空`, fee: `無料（事務所に場所確認）` },
+      { spotId: `sp-nagasaki-ap`, region: `長崎`, name: `長崎空港駐車場`, nearest: `長崎空港`, method: `屋根あり（台数限定）`, fee: `400円/日（事務所精算）` },
+      { spotId: `sp-kagoshima-ap`, region: `鹿児島`, name: `鹿児島空港駐車場`, nearest: `鹿児島空港`, method: `青空`, fee: `600〜720円/日（事務所精算）` },
+      { spotId: `sp-oita-ap`, region: `大分`, name: `大分空港駐車場`, nearest: `大分空港`, method: `青空（ゲート外）`, fee: `250円/日（事務所発券・精算）` },
+      { spotId: `sp-takamatsu-ap`, region: `香川`, name: `高松空港駐車場`, nearest: `高松空港`, method: `青空`, fee: `無料` },
+      { spotId: `sp-shinge-depot`, region: `大阪・泉南`, name: `Dパーキング新家駅前第1`, nearest: `JR新家駅 徒歩1分`, method: `青空（月極）`, fee: `2,897円/月（初期費用あり）` }
+    ];
+
+    /* =========================================================================
+       2. STATE & TOKEN HELPERS
+       ========================================================================= */
+    const state = {
+      category: `all`,
+      chapter: `all`,
+      bike: `all`,
+      query: ``,
+      showRoutes: true,
+      selectedId: `sp-todogasaki`
+    };
+
+    let mapInstance = null;
+    let markerLayerGroup = null;
+    let routeLayerGroup = null;
+    let chapterChartInstance = null;
+    const markersById = {};
+
+    function getCssToken(varName) {
+      const val = getComputedStyle(document.documentElement).getPropertyValue(varName);
+      return val ? val.trim() : ``;
+    }
+
+    function getFilteredSpots() {
+      const q = state.query.trim().toLowerCase();
+      return SPOTS.filter(s => {
+        if (state.category !== `all` && s.category !== state.category) return false;
+        if (state.chapter !== `all` && s.chapter !== state.chapter) return false;
+        if (state.bike !== `all` && s.bike !== state.bike) return false;
+        if (q) {
+          const hay = `${s.name} ${s.pref} ${s.chapterLabel} ${s.highlight} ${s.episode} ${s.bike}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    /* =========================================================================
+       3. MAP INITIALIZATION (Leaflet + Natural Earth 50m TopoJSON)
+       ========================================================================= */
+    function initMap() {
+      const container = document.getElementById(`touring-map`);
+      if (!container || typeof L === `undefined`) return;
+
+      mapInstance = L.map(`touring-map`, {
+        center: [37.8, 137.2],
+        zoom: 5,
+        minZoom: 4,
+        maxZoom: 9,
+        scrollWheelZoom: false
+      });
+
+      mapInstance.attributionControl.addAttribution(`Boundaries: Natural Earth (public domain)`);
+
+      routeLayerGroup = L.layerGroup().addTo(mapInstance);
+      markerLayerGroup = L.layerGroup().addTo(mapInstance);
+
+      const landOther = getCssToken(`--map-land-other`);
+      const landJp = getCssToken(`--map-land-jp`);
+      const borderJp = getCssToken(`--map-border-jp`);
+      const borderOther = getCssToken(`--map-border-other`);
+
+      fetch(`https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json`)
+        .then(r => r.json())
+        .then(topo => {
+          const geo = topojson.feature(topo, topo.objects.countries);
+          L.geoJSON(geo, {
+            style: feature => {
+              const isJapan = feature && feature.properties && feature.properties.name === `Japan`;
+              return {
+                fillColor: isJapan ? landJp : landOther,
+                fillOpacity: 1,
+                color: isJapan ? borderJp : borderOther,
+                weight: isJapan ? 1.1 : 0.6
+              };
+            }
+          }).addTo(mapInstance);
+
+          // Ensure routes and markers sit above land polygons
+          routeLayerGroup.bringToFront();
+          markerLayerGroup.bringToFront();
+          renderMapLayers();
+          fitVisibleBounds();
+          mapInstance.invalidateSize();
+        })
+        .catch(() => {
+          const statusEl = document.getElementById(`map-status-label`);
+          if (statusEl) statusEl.textContent = `地図データの読み込みに失敗しました（再読み込みしてください）`;
+        });
+    }
+
+    function renderMapLayers() {
+      if (!mapInstance || !markerLayerGroup || !routeLayerGroup) return;
+
+      routeLayerGroup.clearLayers();
+      markerLayerGroup.clearLayers();
+      Object.keys(markersById).forEach(k => delete markersById[k]);
+
+      // 1. Draw routes if enabled
+      if (state.showRoutes) {
+        ROUTE_PATHS.forEach(path => {
+          const chapterMatch = state.chapter === `all` || path.chapter === `all` || path.chapter === state.chapter;
+          const bikeMatch = state.bike === `all` || path.bike === `all` || path.bike === state.bike;
+          if (!chapterMatch || !bikeMatch) return;
+
+          const strokeColor = getCssToken(path.style.colorVar);
+          path.segments.forEach(coords => {
+            L.polyline(coords, {
+              color: strokeColor,
+              weight: path.style.weight,
+              opacity: path.style.opacity,
+              dashArray: path.style.dashArray || null
+            }).addTo(routeLayerGroup);
+          });
+        });
+      }
+
+      // 2. Draw filtered pins
+      const filtered = getFilteredSpots();
+      const cardStroke = getCssToken(`--surface-card`);
+      const focusRing = getCssToken(`--tertiary`);
+
+      filtered.forEach(spot => {
+        const meta = CATEGORY_META[spot.category] || CATEGORY_META.scenic;
+        const fill = getCssToken(meta.cssVar);
+        const isSelected = spot.id === state.selectedId;
+
+        const marker = L.circleMarker([spot.lat, spot.lng], {
+          radius: isSelected ? 9 : 6.5,
+          color: isSelected ? focusRing : cardStroke,
+          weight: isSelected ? 2.5 : 1.5,
+          fillColor: fill,
+          fillOpacity: 0.95
+        });
+
+        marker.bindTooltip(`<strong>${spot.name}</strong><br>${spot.date} / ${spot.bike}`, {
+          direction: `top`,
+          offset: [0, -6]
+        });
+
+        marker.on(`click`, () => {
+          selectSpot(spot.id, false);
+        });
+
+        marker.addTo(markerLayerGroup);
+        markersById[spot.id] = marker;
+      });
+    }
+
+    /* =========================================================================
+       4. UI RENDERING (Inspector, Directory, KPI, Tables, Chart)
+       ========================================================================= */
+    function renderInspector() {
+      const container = document.getElementById(`spot-inspector`);
+      if (!container) return;
+
+      const filtered = getFilteredSpots();
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div>条件に一致するスポットが見つかりませんでした。</div>
+            <button type="button" class="action-btn primary" onclick="resetAllFilters()">フィルターをリセット</button>
+          </div>
+        `;
+        return;
+      }
+
+      let idx = filtered.findIndex(s => s.id === state.selectedId);
+      if (idx === -1) {
+        idx = 0;
+        state.selectedId = filtered[0].id;
+      }
+      const spot = filtered[idx];
+      const meta = CATEGORY_META[spot.category] || CATEGORY_META.scenic;
+
+      const prevDisabled = idx <= 0 ? `disabled` : ``;
+      const nextDisabled = idx >= filtered.length - 1 ? `disabled` : ``;
+
+      container.innerHTML = `
+        <div class="inspector-top-meta">
+          <div class="badge-row">
+            <span class="mono-tag ${meta.tagClass}">${meta.label}</span>
+            <span class="mono-tag">${spot.bike}</span>
+          </div>
+          <span class="map-status-text">${idx + 1} / ${filtered.length}</span>
+        </div>
+
+        <div>
+          <h2 class="inspector-title">${spot.name}</h2>
+          <p class="inspector-subtitle">${spot.pref} — ${spot.chapterLabel}</p>
+        </div>
+
+        <div class="inspector-facts">
+          <div>
+            <div class="fact-item-label">訪問日・時期</div>
+            <div class="fact-item-value">${spot.date}</div>
+          </div>
+          <div>
+            <div class="fact-item-label">ポイント / 条件</div>
+            <div class="fact-item-value">${spot.highlight}</div>
+          </div>
+          <div>
+            <div class="fact-item-label">座標（緯度・経度）</div>
+            <div class="fact-item-value mono-num">${spot.lat.toFixed(3)}, ${spot.lng.toFixed(3)}</div>
+          </div>
+          <div>
+            <div class="fact-item-label">旅のチャプター</div>
+            <div class="fact-item-value">${spot.chapterLabel}</div>
+          </div>
+        </div>
+
+        <p class="inspector-episode">${spot.episode}</p>
+
+        <div class="inspector-nav">
+          <button type="button" class="action-btn" ${prevDisabled} onclick="stepSpot(-1)">← 前の地点</button>
+          <button type="button" class="action-btn primary" onclick="focusSpotOnMap('${spot.id}')">地図で寄る</button>
+          <button type="button" class="action-btn" ${nextDisabled} onclick="stepSpot(1)">次の地点 →</button>
+        </div>
+      `;
+    }
+
+    function renderDirectory() {
+      const listEl = document.getElementById(`directory-list`);
+      const countEl = document.getElementById(`directory-count`);
+      const kpiCount = document.getElementById(`kpi-visible-count`);
+      const kpiNote = document.getElementById(`kpi-visible-note`);
+      if (!listEl || !countEl) return;
+
+      const filtered = getFilteredSpots();
+      countEl.textContent = `${filtered.length}件`;
+      if (kpiCount) kpiCount.textContent = `${filtered.length} 拠点`;
+
+      if (kpiNote) {
+        const catText = state.category === `all` ? `全カテゴリー` : CATEGORY_META[state.category].label;
+        const bikeText = state.bike === `all` ? `全車種` : state.bike;
+        kpiNote.textContent = `${catText}・${bikeText} を表示中`;
+      }
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">該当スポットなし</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(spot => {
+        const selected = spot.id === state.selectedId ? `true` : `false`;
+        const dotClass = `dot-${spot.category}`;
+        return `
+          <button type="button" class="spot-row-btn" aria-selected="${selected}" onclick="selectSpot('${spot.id}', true)">
+            <span class="cat-dot ${dotClass}" aria-hidden="true"></span>
+            <span>
+              <span class="spot-row-name" style="display:block;">${spot.name}</span>
+              <span class="spot-row-sub">${spot.pref} / ${spot.bike}</span>
+            </span>
+            <span class="spot-row-date">${spot.date}</span>
+          </button>
+        `;
+      }).join(``);
+    }
+
+    function renderTables() {
+      const chapterBody = document.getElementById(`chapter-table-body`);
+      if (chapterBody) {
+        chapterBody.innerHTML = CHAPTER_SUMMARY.map(ch => `
+          <tr onclick="jumpToChapter('${ch.id}')" title="クリックして地図を絞り込み">
+            <td><strong>${ch.name}</strong><br><span style="font-size:0.75rem;color:var(--on-surface-variant);">${ch.note}</span></td>
+            <td class="mono-num">${ch.bike}</td>
+            <td class="mono-num">${ch.days}</td>
+            <td class="mono-num">${ch.kmLabel}</td>
+          </tr>
+        `).join(``);
+      }
+
+      const depotBody = document.getElementById(`depot-table-body`);
+      if (depotBody) {
+        depotBody.innerHTML = DEPOT_TABLE.map(dp => `
+          <tr onclick="jumpToSpotFromTable('${dp.spotId}')" title="クリックして地図の拠点へ移動">
+            <td><strong>${dp.name}</strong><br><span style="font-size:0.75rem;color:var(--on-surface-variant);">${dp.region}</span></td>
+            <td>${dp.nearest}</td>
+            <td>${dp.method}</td>
+            <td class="mono-num">${dp.fee}</td>
+          </tr>
+        `).join(``);
+      }
+    }
+
+    function initChapterChart() {
+      const canvas = document.getElementById(`chapter-chart`);
+      if (!canvas || typeof Chart === `undefined`) return;
+
+      const ctx = canvas.getContext(`2d`);
+      const moss = getCssToken(`--data-1`);
+      const cinnabar = getCssToken(`--data-2`);
+      const ochre = getCssToken(`--data-4`);
+      const gridColor = getCssToken(`--outline-variant`);
+      const textColor = getCssToken(`--on-surface-variant`);
+
+      const labels = CHAPTER_SUMMARY.map(c => c.name.split(`（`)[0]);
+      const values = CHAPTER_SUMMARY.map(c => c.km);
+      const colors = CHAPTER_SUMMARY.map(c => {
+        if (c.id === `03_sstr`) return ochre;
+        return c.bike.includes(`R1300GS`) ? moss : cinnabar;
+      });
+
+      chapterChartInstance = new Chart(ctx, {
+        type: `bar`,
+        data: {
+          labels: labels,
+          datasets: [{
+            label: `走行距離（km・一部概算含む）`,
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 2
+          }]
+        },
+        options: {
+          indexAxis: `y`,
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_evt, elements) => {
+            if (elements && elements.length > 0) {
+              const index = elements[0].index;
+              const target = CHAPTER_SUMMARY[index];
+              if (target) jumpToChapter(target.id);
+            }
+          },
+          plugins: {
+            legend: {
+              display: true,
+              labels: { color: textColor, boxWidth: 12 }
+            },
+            tooltip: {
+              callbacks: {
+                label: context => {
+                  const ch = CHAPTER_SUMMARY[context.dataIndex];
+                  return `${ch.kmLabel}（${ch.bike}）`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: gridColor },
+              ticks: { color: textColor, callback: val => `${val} km` }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: textColor }
+            }
+          }
+        }
+      });
+    }
+
+    /* =========================================================================
+       5. HOISTED INTERACTION HANDLERS (onclick / onchange / oninput)
+       ========================================================================= */
+    function refreshAll(shouldFit) {
+      const filtered = getFilteredSpots();
+      if (filtered.length > 0 && !filtered.some(s => s.id === state.selectedId)) {
+        state.selectedId = filtered[0].id;
+      }
+      renderMapLayers();
+      renderInspector();
+      renderDirectory();
+      if (shouldFit) fitVisibleBounds();
+    }
+
+    function setCategoryFilter(cat) {
+      state.category = cat;
+      document.querySelectorAll(`.filter-chip[data-cat]`).forEach(btn => {
+        btn.setAttribute(`aria-pressed`, btn.dataset.cat === cat ? `true` : `false`);
+      });
+      refreshAll(false);
+    }
+
+    function setChapterFilter(chapter) {
+      state.chapter = chapter;
+      refreshAll(true);
+    }
+
+    function setBikeFilter(bike) {
+      state.bike = bike;
+      refreshAll(false);
+    }
+
+    function setSearchQuery(val) {
+      state.query = val || ``;
+      refreshAll(false);
+    }
+
+    function toggleRoutes(checked) {
+      state.showRoutes = Boolean(checked);
+      renderMapLayers();
+    }
+
+    function selectSpot(spotId, panToSpot) {
+      state.selectedId = spotId;
+      renderMapLayers();
+      renderInspector();
+      renderDirectory();
+      if (panToSpot && mapInstance) {
+        const spot = SPOTS.find(s => s.id === spotId);
+        if (spot) {
+          mapInstance.panTo([spot.lat, spot.lng], { animate: true });
+        }
+      }
+    }
+
+    function focusSpotOnMap(spotId) {
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (!spot || !mapInstance) return;
+      mapInstance.flyTo([spot.lat, spot.lng], 7, { duration: 0.6 });
+      const marker = markersById[spotId];
+      if (marker) marker.openTooltip();
+    }
+
+    function stepSpot(delta) {
+      const filtered = getFilteredSpots();
+      if (filtered.length === 0) return;
+      const idx = filtered.findIndex(s => s.id === state.selectedId);
+      const nextIdx = Math.max(0, Math.min(filtered.length - 1, idx + delta));
+      selectSpot(filtered[nextIdx].id, true);
+    }
+
+    function fitVisibleBounds() {
+      if (!mapInstance) return;
+      const filtered = getFilteredSpots();
+      if (filtered.length === 0) {
+        mapInstance.setView([37.8, 137.2], 5);
+        return;
+      }
+      if (filtered.length === 1) {
+        mapInstance.setView([filtered[0].lat, filtered[0].lng], 7);
+        return;
+      }
+      const bounds = L.latLngBounds(filtered.map(s => [s.lat, s.lng]));
+      mapInstance.fitBounds(bounds, { padding: [36, 36], maxZoom: 7 });
+    }
+
+    function resetAllFilters() {
+      state.category = `all`;
+      state.chapter = `all`;
+      state.bike = `all`;
+      state.query = ``;
+      state.showRoutes = true;
+      state.selectedId = `sp-todogasaki`;
+
+      document.querySelectorAll(`.filter-chip[data-cat]`).forEach(btn => {
+        btn.setAttribute(`aria-pressed`, btn.dataset.cat === `all` ? `true` : `false`);
+      });
+      const chEl = document.getElementById(`chapter-select`);
+      if (chEl) chEl.value = `all`;
+      const bkEl = document.getElementById(`bike-select`);
+      if (bkEl) bkEl.value = `all`;
+      const qEl = document.getElementById(`search-input`);
+      if (qEl) qEl.value = ``;
+      const rtEl = document.getElementById(`route-toggle`);
+      if (rtEl) rtEl.checked = true;
+
+      refreshAll(true);
+    }
+
+    function jumpToChapter(chapterId) {
+      const chEl = document.getElementById(`chapter-select`);
+      if (chEl) chEl.value = chapterId;
+      state.chapter = chapterId;
+      state.category = `all`;
+      document.querySelectorAll(`.filter-chip[data-cat]`).forEach(btn => {
+        btn.setAttribute(`aria-pressed`, btn.dataset.cat === `all` ? `true` : `false`);
+      });
+      refreshAll(true);
+      const mapEl = document.getElementById(`touring-map`);
+      if (mapEl) mapEl.scrollIntoView({ behavior: `smooth`, block: `center` });
+    }
+
+    function jumpToSpotFromTable(spotId) {
+      state.category = `all`;
+      state.chapter = `all`;
+      state.bike = `all`;
+      state.query = ``;
+      document.querySelectorAll(`.filter-chip[data-cat]`).forEach(btn => {
+        btn.setAttribute(`aria-pressed`, btn.dataset.cat === `all` ? `true` : `false`);
+      });
+      const chEl = document.getElementById(`chapter-select`);
+      if (chEl) chEl.value = `all`;
+      const bkEl = document.getElementById(`bike-select`);
+      if (bkEl) bkEl.value = `all`;
+      const qEl = document.getElementById(`search-input`);
+      if (qEl) qEl.value = ``;
+
+      selectSpot(spotId, false);
+      focusSpotOnMap(spotId);
+      const mapEl = document.getElementById(`touring-map`);
+      if (mapEl) mapEl.scrollIntoView({ behavior: `smooth`, block: `center` });
+    }
+
+    /* =========================================================================
+       6. BOOTSTRAP
+       ========================================================================= */
+    document.addEventListener(`DOMContentLoaded`, () => {
+      renderTables();
+      renderInspector();
+      renderDirectory();
+      initMap();
+      initChapterChart();
+    });
+  </script>
+</body>
+</html>
